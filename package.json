@@ -1,0 +1,16 @@
+{
+  "name": "movie-magic",
+  "version": "1.0.0",
+  "description": "Smart movie ticket booking: seat holds, Razorpay payments, QR tickets, gate check, split bill, admin dashboard",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "qrcode": "^1.5.4"
+  }
+}
