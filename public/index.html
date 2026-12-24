@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Movie Magic - Smart Movie Ticket Booking</title>
+<style>
+:root{--red:#f84464;--red2:#ff7a59;--bg:#0f1117;--card:#1a1d27;--card2:#232734;--text:#f2f3f7;--muted:#9aa0b4;--ok:#2ecc71;--line:#2e3344;--gold:#ffc542}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+button{font:inherit;cursor:pointer;border:none;border-radius:10px;padding:10px 16px;background:var(--red);color:#fff;font-weight:600}
+button:hover{opacity:.9}button:disabled{opacity:.4;cursor:not-allowed}
+button.ghost{background:var(--card2);color:var(--text);border:1px solid var(--line)}
+input,select{font:inherit;background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+header{position:sticky;top:0;z-index:50;background:rgba(15,17,23,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.bar{max-width:1200px;margin:auto;display:flex;align-items:center;gap:14px;padding:12px 18px;flex-wrap:wrap}
+.logo{font-weight:800;font-size:22px;background:linear-gradient(90deg,var(--red),var(--red2));-webkit-background-clip:text;background-clip:text;color:transparent;cursor:pointer}
+.nav{display:flex;gap:6px}.nav button{background:transparent;color:var(--muted);padding:8px 12px}.nav button.on{color:var(--text);background:var(--card2)}
+.search{flex:1;min-width:180px;max-width:380px}.city{width:auto;min-width:130px}
+main{max-width:1200px;margin:auto;padding:22px 18px 60px}
+h2{font-size:22px;margin:26px 0 14px}
+.hero{border-radius:18px;padding:36px;min-height:200px}.hero h1{font-size:34px;max-width:560px}.hero p{margin:10px 0 18px;max-width:520px;opacity:.9}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.chip{background:var(--card2);border:1px solid var(--line);color:var(--muted);padding:7px 14px;border-radius:99px;font-size:14px;cursor:pointer}
+.chip.on{background:var(--red);border-color:var(--red);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:18px}
+.movie{background:var(--card);border-radius:14px;overflow:hidden;cursor:pointer;border:1px solid var(--line);transition:transform .15s}
+.movie:hover{transform:translateY(-4px)}
+.poster{height:250px;display:flex;flex-direction:column;justify-content:space-between;padding:14px;color:#fff}
+.poster .big{font-size:44px}.poster .tag{align-self:flex-start;background:rgba(0,0,0,.35);padding:3px 9px;border-radius:6px;font-size:12px;font-weight:700}
+.mi{padding:12px}.mi h3{font-size:16px;margin-bottom:4px}
+.meta{color:var(--muted);font-size:13px}.rating{color:var(--gold);font-weight:700;font-size:13px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.spread{justify-content:space-between}
+.muted{color:var(--muted)}.small{font-size:13px}
+.dates{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
+.date{min-width:70px;text-align:center;padding:10px;border-radius:12px;background:var(--card2);border:1px solid var(--line);cursor:pointer;color:var(--muted)}
+.date.on{background:var(--red);color:#fff;border-color:var(--red)}
+.theatre{border-bottom:1px solid var(--line);padding:14px 0}
+.times{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.time{padding:8px 14px;border:1px solid var(--ok);color:var(--ok);border-radius:8px;background:transparent;font-weight:600}
+.time.surge{border-color:var(--gold);color:var(--gold)}
+.screen{margin:18px auto 8px;width:70%;height:8px;border-radius:50%;background:linear-gradient(90deg,transparent,var(--red),transparent);box-shadow:0 10px 30px rgba(248,68,100,.4)}
+.screenlbl{text-align:center;color:var(--muted);font-size:12px;letter-spacing:3px;margin-bottom:18px}
+.seatmap{overflow-x:auto;padding:6px 0}
+.srow{display:flex;gap:6px;justify-content:center;margin-bottom:7px;align-items:center}
+.rl{width:22px;color:var(--muted);font-size:12px;text-align:center}
+.seat{width:26px;height:24px;border-radius:6px 6px 3px 3px;background:#3a4054;cursor:pointer;font-size:0;border:none;padding:0}
+.seat.free:hover{background:#5b6485}.seat.sel,.seat.mine{background:var(--ok)}
+.seat.booked{background:#22252f;cursor:not-allowed;opacity:.5}
+.seat.held{background:var(--gold);cursor:not-allowed;opacity:.8}
+.legend{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;font-size:13px;color:var(--muted);margin:14px 0}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:middle;background:var(--c)}
+.timer{font-variant-numeric:tabular-nums;color:var(--gold);font-weight:700}
+.summary{position:sticky;top:100px}
+.line{display:flex;justify-content:space-between;padding:7px 0;font-size:15px}
+.line.total{border-top:1px solid var(--line);margin-top:8px;padding-top:12px;font-weight:700;font-size:17px}
+.tag2{display:inline-block;background:rgba(46,204,113,.15);color:var(--ok);padding:3px 9px;border-radius:6px;font-size:12px;font-weight:700}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#fff;color:#111;padding:12px 18px;border-radius:12px;font-weight:600;z-index:99;box-shadow:0 10px 30px rgba(0,0,0,.4);max-width:90vw}
+.spinner{width:34px;height:34px;border:3px solid var(--line);border-top-color:var(--red);border-radius:50%;margin:40px auto;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.empty{text-align:center;padding:50px 20px;color:var(--muted)}
+.ticket{max-width:420px;margin:auto;background:#fff;color:#111;border-radius:18px;overflow:hidden}
+.ticket .top{background:linear-gradient(120deg,var(--red),var(--red2));color:#fff;padding:20px}
+.ticket .body{padding:20px;display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:14px}
+.ticket .body b{display:block;font-size:11px;color:#777;text-transform:uppercase;letter-spacing:.5px}
+.ticket .qr{padding:0 20px 20px;text-align:center}.ticket .cut{border-top:2px dashed #ccc;margin:0 16px}
+.bars{display:flex;align-items:flex-end;gap:10px;height:180px;padding-bottom:26px}
+.bars div{flex:1;background:linear-gradient(var(--red2),var(--red));border-radius:6px 6px 0 0;min-height:4px;position:relative}
+.bars span{position:absolute;bottom:-20px;left:0;right:0;text-align:center;font-size:11px;color:var(--muted)}
+.bars em{position:absolute;top:-18px;left:0;right:0;text-align:center;font-size:11px;font-style:normal}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:10px;text-align:left;border-bottom:1px solid var(--line)}th{color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.stat{background:var(--card2);border-radius:12px;padding:16px}.stat b{font-size:24px;display:block;margin-top:4px}
+.progress{height:8px;background:var(--card2);border-radius:99px;overflow:hidden;margin-top:6px}
+.progress div{height:100%;background:linear-gradient(90deg,var(--ok),#7ef0a8);transition:width .6s}
+@media(max-width:760px){.hero h1{font-size:26px}.summary{position:static;width:100%!important}.ticket .body{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="logo" onclick="go('home')">Movie Magic</div>
+    <select class="city" id="city" onchange="S.city=this.value;render()">
+      <option>Hyderabad</option><option>Visakhapatnam</option><option>Vijayawada</option><option>Bengaluru</option><option>Chennai</option><option>Mumbai</option>
+    </select>
+    <input class="search" placeholder="Search movies, genres, languages" oninput="S.q=this.value;render()">
+    <nav class="nav">
+      <button id="n-home" onclick="go('home')">Movies</button>
+      <button id="n-tickets" onclick="go('ticket')">My ticket</button>
+      <button id="n-admin" onclick="go('admin')">Admin</button>
+    </nav>
+  </div>
+</header>
+<main id="app"><div class="spinner"></div></main>
+
+<script>
+/* ============ STATE & API ============ */
+const S = {
+  session: localStorage.getItem('mm_session') || (() => { const v = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('mm_session', v); return v; })(),
+  view: 'home', city: 'Hyderabad', q: '', genre: 'All', mood: null,
+  movies: [], movie: null, dateIdx: 0, shows: [], show: null,
+  seatMap: [], selected: [], holdExp: 0, offer: null, order: null, booking: null, split: null,
+  config: { offers: {}, mock: true }, busy: false, adminKey: sessionStorage.getItem('mm_admin') || '', admin: null
+};
+const ROWS = 'ABCDEFGH';
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    method: opts.method || 'GET',
+    headers: { 'Content-Type': 'application/json', 'x-session': S.session, ...(opts.headers || {}) },
+    body: opts.body ? JSON.stringify(opts.body) : undefined
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Request failed'), { data });
+  return data;
+}
+const rupee = n => '₹' + Math.round(n).toLocaleString('en-IN');
+const toast = msg => { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function dates() {
+  const out = [], now = new Date();
+  for (let i = 0; i < 5; i++) {
+    const d = new Date(now); d.setDate(now.getDate() + i);
+    out.push({ label: i === 0 ? 'Today' : d.toLocaleDateString('en-IN', { weekday: 'short' }), day: d.getDate(), mon: d.toLocaleDateString('en-IN', { month: 'short' }), iso: d.toLocaleDateString('en-CA') });
+  }
+  return out;
+}
+const seatInfo = id => S.seatMap.find(s => s.id === id);
+const seatPrice = id => (seatInfo(id) || { price: 0 }).price;
+const $ = id => document.getElementById(id);
+
+/* ============ NAVIGATION ============ */
+async function go(view, extra = {}) {
+  Object.assign(S, extra);
+  S.view = view;
+  window.scrollTo(0, 0);
+  render(true);
+  try {
+    if (view === 'home' && !S.movies.length) S.movies = await api('/api/movies');
+    if (view === 'movie') S.shows = await api(`/api/shows?movieId=${S.movie.id}&date=${dates()[S.dateIdx].iso}`);
+    if (view === 'seats') await loadSeats();
+    if (view === 'admin' && S.adminKey) await loadAdmin();
+  } catch (e) { toast(e.message); }
+  render();
+}
+function render(loading) {
+  ['n-home', 'n-tickets', 'n-admin'].forEach(id => $(id).classList.remove('on'));
+  $({ home: 'n-home', movie: 'n-home', seats: 'n-home', checkout: 'n-home', ticket: 'n-tickets', admin: 'n-admin' }[S.view] || 'n-home').classList.add('on');
+  const views = { home: viewHome, movie: viewMovie, seats: viewSeats, checkout: viewCheckout, ticket: viewTicket, admin: viewAdmin };
+  $('app').innerHTML = loading ? '<div class="spinner"></div>' : views[S.view]();
+}
+
+/* ============ HOME ============ */
+function smartPicks() {
+  const h = new Date().getHours();
+  const boost = h >= 20 ? 'thrill' : h < 12 ? 'family' : 'chill';
+  const pool = S.movies.filter(m => !S.mood || m.mood.includes(S.mood));
+  return pool.sort((a, b) => ((b.mood.includes(boost) ? 1 : 0) + b.rating / 10) - ((a.mood.includes(boost) ? 1 : 0) + a.rating / 10)).slice(0, 4);
+}
+function viewHome() {
+  if (!S.movies.length) return '<div class="spinner"></div>';
+  const q = S.q.toLowerCase();
+  const genres = ['All', ...new Set(S.movies.map(m => m.genre))];
+  const list = S.movies.filter(m => (S.genre === 'All' || m.genre === S.genre) && (!q || [m.title, m.genre, m.lang].some(x => x.toLowerCase().includes(q))));
+  const hero = S.movies[new Date().getDate() % S.movies.length];
+  const moods = [[null, 'Any mood'], ['thrill', '🔥 Thrill me'], ['chill', '🌙 Chill'], ['laugh', '😂 Laugh'], ['family', '👨‍👩‍👧 Family']];
+  return `
+  <div class="hero" style="background:linear-gradient(120deg,${hero.c2},${hero.c1})">
+    <div class="small" style="opacity:.85">Featured in ${S.city}</div>
+    <h1>${esc(hero.title)}</h1><p>${esc(hero.desc)}</p>
+    <div class="row"><button onclick="openMovie(${hero.id})">Book tickets</button><span class="rating">★ ${hero.rating}/10</span></div>
+  </div>
+  <h2>✨ Smart picks for you</h2>
+  <div class="chips">${moods.map(([k, l]) => `<span class="chip ${S.mood === k ? 'on' : ''}" onclick="S.mood=${k ? `'${k}'` : 'null'};render()">${l}</span>`).join('')}</div>
+  <div class="grid">${smartPicks().map(movieCard).join('')}</div>
+  <h2>Now showing in ${S.city}</h2>
+  <div class="chips">${genres.map(g => `<span class="chip ${S.genre === g ? 'on' : ''}" onclick="S.genre='${g}';render()">${g}</span>`).join('')}</div>
+  ${list.length ? `<div class="grid">${list.map(movieCard).join('')}</div>` : `<div class="empty"><div style="font-size:40px">🎬</div><p>No movies match "${esc(S.q)}".</p></div>`}`;
+}
+function posterHTML(m, big) {
+  return `<div class="poster" style="background:linear-gradient(160deg,${m.c1},${m.c2})"><span class="tag">${m.cert}</span><div class="big">${m.emo}</div><div><b style="font-size:${big ? 22 : 17}px">${esc(m.title)}</b><div class="small" style="opacity:.85">${m.genre} · ${m.lang}</div></div></div>`;
+}
+function movieCard(m) {
+  return `<div class="movie" onclick="openMovie(${m.id})">${posterHTML(m)}<div class="mi"><h3>${esc(m.title)}</h3><div class="meta">${m.genre} · ${m.dur}</div><div class="rating">★ ${m.rating}</div></div></div>`;
+}
+function openMovie(id) { go('movie', { movie: S.movies.find(m => m.id === id), dateIdx: 0, shows: [] }); }
+
+/* ============ MOVIE + SHOWTIMES ============ */
+function viewMovie() {
+  const m = S.movie, ds = dates();
+  const byTheatre = {};
+  S.shows.forEach(s => (byTheatre[s.theatre] = byTheatre[s.theatre] || []).push(s));
+  return `
+  <div class="row" style="align-items:flex-start;gap:24px">
+    <div style="width:220px;max-width:100%">${posterHTML(m, true).replace('class="poster"', 'class="poster" style="height:320px;border-radius:14px"')}</div>
+    <div style="flex:1;min-width:260px">
+      <button class="ghost small" onclick="go('home')">← Back</button>
+      <h1 style="margin:12px 0 6px;font-size:30px">${esc(m.title)}</h1>
+      <div class="meta">${m.genre} · ${m.lang} · ${m.dur} · ${m.cert}</div>
+      <div class="rating" style="margin:8px 0">★ ${m.rating}/10</div>
+      <p class="muted" style="margin-top:10px">${esc(m.desc)}</p>
+    </div>
+  </div>
+  <h2>Select date & showtime · ${S.city}</h2>
+  <div class="dates">${ds.map((d, i) => `<div class="date ${i === S.dateIdx ? 'on' : ''}" onclick="S.dateIdx=${i};go('movie')"><div class="small">${d.label}</div><b style="font-size:18px">${d.day}</b><div class="small">${d.mon}</div></div>`).join('')}</div>
+  <div class="panel" style="margin-top:16px">
+    ${Object.entries(byTheatre).map(([t, shows]) => `
+      <div class="theatre"><div class="row spread"><b>${esc(t)}</b><span class="tag2">Cancellation available</span></div>
+      <div class="times">${shows.map(s => `<button class="time ${s.surge ? 'surge' : ''}" onclick="pickShow('${s.id}','${esc(s.theatre)}','${s.time}')">${s.time}${s.surge ? ' ⚡' : ''}</button>`).join('')}</div></div>`).join('') || '<div class="spinner"></div>'}
+    <div class="small muted" style="margin-top:12px">⚡ Peak-hour pricing applies to evening shows.</div>
+  </div>`;
+}
+function pickShow(id, theatre, time) {
+  go('seats', { show: { id, theatre, time }, selected: [], holdExp: 0, offer: null });
+}
+
+/* ============ SEATS (real-time via polling + server holds) ============ */
+async function loadSeats() {
+  const d = await api(`/api/shows/${S.show.id}/seats`);
+  S.seatMap = d.seats;
+  S.selected = S.selected.filter(id => seatInfo(id) && seatInfo(id).status === 'mine');
+  if (!S.selected.length) S.holdExp = 0;
+}
+function viewSeats() {
+  if (!S.show) return '';
+  const rows = ROWS.split('').map(r => {
+    let cells = '';
+    for (let c = 1; c <= 12; c++) {
+      const id = r + c, st = seatInfo(id) || { status: 'free', price: 0, tier: '' };
+      const cls = st.status === 'booked' ? 'booked' : st.status === 'held' ? 'held' : st.status === 'mine' ? 'mine' : 'free';
+      const dis = (st.status === 'booked' || st.status === 'held') ? 'disabled' : '';
+      cells += `<button class="seat ${cls}" ${dis} onclick="toggleSeat('${id}')" title="${id} · ${st.tier} ${rupee(st.price)}">${id}</button>`;
+      if (c === 4 || c === 8) cells += '<span style="width:14px"></span>';
+    }
+    return `<div class="srow"><div class="rl">${r}</div>${cells}<div class="rl">${r}</div></div>`;
+  }).join('');
+  const sub = S.selected.reduce((a, id) => a + seatPrice(id), 0);
+  return `
+  <div class="row" style="align-items:flex-start;gap:22px">
+    <div style="flex:1;min-width:300px">
+      <button class="ghost small" onclick="go('movie')">← ${esc(S.movie.title)}</button>
+      <h2 style="margin-top:12px">${esc(S.movie.title)} · ${esc(S.show.theatre)}</h2>
+      <div class="small muted">${S.show.time} · ${dates()[S.dateIdx].label}</div>
+      <div class="panel" style="margin-top:14px">
+        <div class="row spread" style="margin-bottom:12px">
+          <div class="row"><span class="small muted">Group size</span>
+            <select style="width:80px" id="grp">${[1,2,3,4,5,6].map(n => `<option ${n === 2 ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+          <div class="row"><button class="ghost small" onclick="autoRecommend()">✨ AI pick best seats</button>
+          <button class="ghost small" onclick="clearSeats()">Clear</button></div>
+        </div>
+        <div class="screen"></div><div class="screenlbl">ALL EYES THIS WAY</div>
+        <div class="seatmap">${rows}</div>
+        <div class="legend"><span style="--c:#3a4054">Available</span><span style="--c:var(--ok)">Your seats</span><span style="--c:var(--gold)">Held by others</span><span style="--c:#22252f">Sold</span></div>
+        <div class="small muted" style="text-align:center">Live: this map refreshes every 3 seconds from the server.</div>
+      </div>
+    </div>
+    <div class="summary panel" style="width:300px">
+      <h3>Your selection</h3>
+      <div class="small muted" style="margin:6px 0 12px">${S.selected.length ? S.selected.slice().sort().join(', ') : 'No seats selected'}</div>
+      <div class="line"><span>Subtotal</span><span>${rupee(sub)}</span></div>
+      ${S.selected.length ? `<div class="small muted">Seats held for <span class="timer" id="hold">--:--</span></div>` : ''}
+      <button style="width:100%;margin-top:14px" ${S.selected.length ? '' : 'disabled'} onclick="go('checkout')">Proceed to pay</button>
+    </div>
+  </div>`;
+}
+async function toggleSeat(id) {
+  try {
+    if (S.selected.includes(id)) {
+      S.selected = S.selected.filter(x => x !== id);
+      await api(`/api/shows/${S.show.id}/release`, { method: 'POST', body: { seats: [id] } });
+    } else {
+      if (S.selected.length >= 10) return toast('Maximum 10 seats per booking');
+      const next = [...S.selected, id];
+      const r = await api(`/api/shows/${S.show.id}/hold`, { method: 'POST', body: { seats: next } });
+      S.selected = next; S.holdExp = r.expires;
+    }
+  } catch (e) { toast('That seat was just taken. Please pick another.'); }
+  await loadSeats(); render();
+}
+async function clearSeats() {
+  if (S.selected.length) await api(`/api/shows/${S.show.id}/release`, { method: 'POST', body: { seats: S.selected } }).catch(() => {});
+  S.selected = []; S.holdExp = 0; await loadSeats(); render();
+}
+function recommend(n) {
+  const free = new Set(S.seatMap.filter(s => s.status === 'free').map(s => s.id));
+  let best = null, bs = 1e9;
+  ROWS.split('').forEach((r, ri) => {
+    const pref = 'CDE'.includes(r) ? 0 : 'FGH'.includes(r) ? 1.5 : 3;
+    for (let c = 1; c + n - 1 <= 12; c++) {
+      const block = Array.from({ length: n }, (_, j) => r + (c + j));
+      if (!block.every(x => free.has(x))) continue;
+      const score = Math.abs(c + (n - 1) / 2 - 6.5) + pref + Math.abs(ri - 3) * 0.4;
+      if (score < bs) { bs = score; best = block; }
+    }
+  });
+  return best;
+}
+async function autoRecommend() {
+  const n = Number($('grp').value);
+  const block = recommend(n);
+  if (!block) return toast('No suitable block for this group size');
+  try {
+    await clearSeats();
+    const r = await api(`/api/shows/${S.show.id}/hold`, { method: 'POST', body: { seats: block } });
+    S.selected = block; S.holdExp = r.expires;
+    toast(`AI picked ${block.join(', ')}`);
+  } catch (e) { toast('Seats changed, try again'); }
+  await loadSeats(); render();
+}
+
+/* ============ CHECKOUT ============ */
+function estimate() {
+  const sub = S.selected.reduce((a, id) => a + seatPrice(id), 0);
+  const o = S.config.offers[S.offer];
+  const d = o ? (o.type === 'flat' ? Math.min(o.v, sub) : Math.min(sub * o.v / 100, o.max)) : 0;
+  const fee = Math.round(sub * 0.02 + 20);
+  return { sub, d, fee, total: sub - d + fee };
+}
+function viewCheckout() {
+  if (!S.selected.length) return `<div class="empty"><p>No seats selected.</p><br><button onclick="go('home')">Browse movies</button></div>`;
+  const e = estimate();
+  const sp = S.split;
+  return `
+  <div class="row" style="align-items:flex-start;gap:22px">
+    <div style="flex:1;min-width:300px">
+      <button class="ghost small" onclick="go('seats')">← Change seats</button>
+      <h2 style="margin-top:12px">Checkout</h2>
+      <div class="panel">
+        <h3 style="margin-bottom:10px">Offers</h3>
+        <div class="row"><input id="code" placeholder="Enter code" style="flex:1" value="${S.offer || ''}"><button class="ghost" onclick="applyCode()">Apply</button></div>
+        <div class="chips">${Object.entries(S.config.offers).map(([k, o]) => `<span class="chip ${S.offer === k ? 'on' : ''}" onclick="S.offer='${k}';render()">${k} · ${o.label}</span>`).join('')}</div>
+      </div>
+      <div class="panel" style="margin-top:14px">
+        <h3>Split the bill with friends</h3>
+        <p class="small muted" style="margin:6px 0 12px">Each friend pays an equal share. The booking is confirmed once everyone pays.</p>
+        ${sp ? `
+          <div class="small">Share code: <b>${sp.code}</b> · each share ${rupee(sp.share)}</div>
+          <div class="small muted" style="margin:8px 0">${sp.paid} of ${sp.people} paid</div>
+          <div class="progress"><div style="width:${(sp.paid / sp.people) * 100}%"></div></div>
+          <div class="row" style="margin-top:12px"><button class="ghost small" onclick="payShare()">Simulate friend paying</button></div>`
+        : `<button class="ghost" onclick="makeSplit(${e.total})">Create split link</button>`}
+      </div>
+    </div>
+    <div class="summary panel" style="width:300px">
+      <h3>${esc(S.movie.title)}</h3>
+      <div class="small muted">${esc(S.show.theatre)} · ${dates()[S.dateIdx].label} ${S.show.time}</div>
+      <div class="small muted" style="margin-top:4px">Seats: ${S.selected.slice().sort().join(', ')}</div>
+      <div class="line" style="margin-top:12px"><span>Subtotal</span><span>${rupee(e.sub)}</span></div>
+      <div class="line"><span>Discount</span><span>- ${rupee(e.d)}</span></div>
+      <div class="line"><span>Convenience fee</span><span>${rupee(e.fee)}</span></div>
+      <div class="line total"><span>To pay</span><span>${rupee(e.total)}</span></div>
+      <button style="width:100%;margin-top:12px" ${S.busy ? 'disabled' : ''} onclick="startPay()">${S.busy ? 'Processing…' : 'Pay ' + rupee(e.total)}</button>
+      <div class="small muted" style="margin-top:8px">${S.config.mock ? 'Demo mode: mock payments, no money charged.' : 'Secured by Razorpay.'}</div>
+    </div>
+  </div>`;
+}
+function applyCode() {
+  const c = ($('code').value || '').trim().toUpperCase();
+  if (S.config.offers[c]) { S.offer = c; toast(`${c} applied`); render(); }
+  else toast('Invalid code');
+}
+async function startPay() {
+  S.busy = true; render();
+  try {
+    const o = await api('/api/orders', { method: 'POST', body: { showId: S.show.id, seats: S.selected, offer: S.offer } });
+    S.order = o;
+    if (o.mock) {
+      S.busy = false;
+      if (!confirm(`Demo payment of ${rupee(o.amount / 100)}. Confirm?`)) return render();
+      await verify(o.orderId, 'pay_mock_' + Math.random().toString(36).slice(2, 10), 'mock');
+    } else openRazorpay(o);
+  } catch (e) { toast(e.message); S.busy = false; render(); }
+}
+function openRazorpay(o) {
+  const s = document.createElement('script');
+  s.src = 'https://checkout.razorpay.com/v1/checkout.js';
+  s.onload = () => {
+    S.busy = false; render();
+    new Razorpay({
+      key: o.keyId, amount: o.amount, currency: 'INR', name: 'Movie Magic',
+      description: S.movie.title, order_id: o.orderId, theme: { color: '#f84464' },
+      handler: r => verify(r.razorpay_order_id, r.razorpay_payment_id, r.razorpay_signature),
+      modal: { ondismiss: () => { S.busy = false; render(); } }
+    }).open();
+  };
+  document.body.appendChild(s);
+}
+async function verify(orderId, paymentId, signature) {
+  try {
+    const r = await api('/api/payments/verify', { method: 'POST', body: { orderId, paymentId, signature } });
+    S.booking = r.booking; S.selected = []; S.holdExp = 0; S.busy = false; S.split = null;
+    S.view = 'ticket'; render(); toast('Booking confirmed 🎉');
+  } catch (e) { S.busy = false; toast(e.message); render(); }
+}
+async function makeSplit(total) {
+  S.split = await api('/api/splits', { method: 'POST', body: { amount: total, people: Math.min(S.selected.length, 10) } });
+  render();
+}
+async function payShare() {
+  S.split = await api(`/api/splits/${S.split.code}/pay`, { method: 'POST' });
+  if (S.split.paid >= S.split.people) toast('Everyone paid!');
+  render();
+}
+
+/* ============ TICKET ============ */
+function viewTicket() {
+  const b = S.booking;
+  if (!b) return `<div class="empty"><div style="font-size:40px">🎟️</div><p>No ticket in this session yet. Book a movie to see it here.</p><br><button onclick="go('home')">Browse movies</button></div>`;
+  return `
+  <div class="ticket">
+    <div class="top"><div class="small" style="opacity:.85">Movie Magic · E-Ticket</div><h2 style="margin:4px 0 0">${esc(b.movie)}</h2></div>
+    <div class="body">
+      <div><b>Theatre</b>${esc(b.theatre)}</div><div><b>Booking ID</b>${b.id}</div>
+      <div><b>Date</b>${b.date}</div><div><b>Show</b>${b.time}</div>
+      <div><b>Seats</b>${b.seats.join(', ')}</div><div><b>Paid</b>${rupee(b.amount)}</div>
+    </div>
+    <div class="cut"></div>
+    <div class="qr"><img src="${b.qr}" width="200" height="200" alt="Ticket QR"><div class="small" style="color:#666;margin-top:6px">Scan at the entry gate · single entry</div></div>
+  </div>
+  <div class="row" style="justify-content:center;margin-top:20px"><button onclick="go('home')">Book another movie</button><button class="ghost" onclick="window.print()">Print</button></div>`;
+}
+
+/* ============ ADMIN ============ */
+async function loadAdmin() {
+  S.admin = await api('/api/admin/stats', { headers: { 'x-admin-key': S.adminKey } });
+}
+function viewAdmin() {
+  if (!S.adminKey || !S.admin) {
+    return `<div class="panel" style="max-width:420px;margin:30px auto"><h2 style="margin-top:0">Admin login</h2>
+      <input id="akey" type="password" placeholder="Admin key" style="margin:12px 0"><button onclick="adminLogin()">Enter dashboard</button>
+      <div class="small muted" style="margin-top:8px">Use the ADMIN_KEY you set on Render.</div></div>`;
+  }
+  const a = S.admin, max = Math.max(1, ...Object.values(a.byMovie));
+  const entries = Object.entries(a.byMovie);
+  return `
+  <div class="row spread" style="margin-bottom:14px"><h2 style="margin:0">Admin dashboard</h2><span class="tag2">● Live (refresh 3s)</span></div>
+  <div class="stats">
+    <div class="stat">Revenue<b>${rupee(a.revenue)}</b></div>
+    <div class="stat">Tickets sold<b>${a.sold}</b></div>
+    <div class="stat">Bookings<b>${a.bookings}</b></div>
+    <div class="stat">Occupancy<b>${a.occupancy}%</b><div class="progress"><div style="width:${a.occupancy}%"></div></div></div>
+    <div class="stat">7-day forecast<b>${rupee(a.forecast7d)}</b><div class="small muted">Trend-based estimate</div></div>
+  </div>
+  <h2>Revenue by movie</h2>
+  <div class="panel">${entries.length ? `<div class="bars">${entries.map(([n, v]) => `<div style="height:${(v / max) * 100}%"><em>${rupee(v)}</em><span>${esc(n.split(' ')[0])}</span></div>`).join('')}</div>` : '<div class="empty">No sales yet. Book a ticket to see the chart.</div>'}</div>
+  <h2>Recent bookings</h2>
+  <div class="panel" style="overflow-x:auto">${a.recent.length ? `<table><tr><th>ID</th><th>Movie</th><th>Theatre</th><th>Show</th><th>Seats</th><th>Amount</th><th>Scanned</th></tr>
+    ${a.recent.map(x => `<tr><td>${x.id}</td><td>${esc(x.movie)}</td><td>${esc(x.theatre)}</td><td>${x.time}</td><td>${x.seats.join(', ')}</td><td>${rupee(x.amount)}</td><td>${x.scanned ? 'Yes' : 'No'}</td></tr>`).join('')}</table>` : '<div class="empty">No bookings yet.</div>'}</div>`;
+}
+async function adminLogin() {
+  S.adminKey = $('akey').value;
+  sessionStorage.setItem('mm_admin', S.adminKey);
+  try { await loadAdmin(); render(); } catch (e) { S.adminKey = ''; sessionStorage.removeItem('mm_admin'); toast('Wrong admin key'); }
+}
+
+/* ============ LIVE REFRESH ============ */
+setInterval(async () => {
+  if (S.view === 'admin' && S.adminKey) { try { await loadAdmin(); render(); } catch (_) {} }
+  if (S.view === 'seats' && S.show && !S.busy) { try { await loadSeats(); render(); } catch (_) {} }
+  if (S.view === 'seats' && S.holdExp) {
+    const el = $('hold');
+    if (el) {
+      const s = Math.max(0, Math.floor((S.holdExp - Date.now()) / 1000));
+      el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      if (s === 0) { S.holdExp = 0; S.selected = []; toast('Seat hold expired'); go('seats'); }
+    }
+  }
+}, 3000);
+
+/* ============ START ============ */
+(async () => {
+  try { S.config = await api('/api/config'); } catch (_) {}
+  go('home');
+})();
+</script>
+</body>
+</html>
