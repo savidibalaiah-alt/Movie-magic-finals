@@ -1,0 +1,261 @@
+// Movie Magic - backend
+// Run: npm install && npm start
+const express = require('express');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const QRCode = require('qrcode');
+
+const PORT = process.env.PORT || 3000;
+const ADMIN_KEY = process.env.ADMIN_KEY || 'dev-admin-key';
+const TICKET_SECRET = process.env.TICKET_SECRET || 'dev-ticket-secret';
+const RZP_ID = process.env.RAZORPAY_KEY_ID || '';
+const RZP_SECRET = process.env.RAZORPAY_KEY_SECRET || '';
+const MOCK = !RZP_ID || !RZP_SECRET;
+const HOLD_MS = 5 * 60 * 1000;
+const DB_FILE = path.join(__dirname, 'data.json');
+
+const MOVIES = [
+  { id: 1, title: 'Neon Horizon', genre: 'Sci-Fi', lang: 'English', rating: 8.6, dur: '2h 18m', cert: 'UA', mood: ['thrill', 'chill'], c1: '#0ea5e9', c2: '#6366f1', emo: '🚀', desc: 'A stranded pilot races to reach a dying space station before its oxygen runs out.' },
+  { id: 2, title: 'The Last Monsoon', genre: 'Drama', lang: 'Telugu', rating: 8.1, dur: '2h 05m', cert: 'U', mood: ['chill'], c1: '#16a34a', c2: '#0f766e', emo: '🌧️', desc: 'A village teacher returns home and rediscovers the town through one rainy season.' },
+  { id: 3, title: 'Quantum Heist', genre: 'Thriller', lang: 'Hindi', rating: 7.9, dur: '2h 30m', cert: 'UA', mood: ['thrill'], c1: '#7c3aed', c2: '#be185d', emo: '💎', desc: 'Five experts plan the impossible: robbing a vault that exists in two places at once.' },
+  { id: 4, title: 'Chennai Chase', genre: 'Action', lang: 'Tamil', rating: 7.4, dur: '2h 12m', cert: 'UA', mood: ['thrill'], c1: '#ea580c', c2: '#b91c1c', emo: '🏍️', desc: 'A bike courier uncovers a city-wide conspiracy during a single night delivery.' },
+  { id: 5, title: 'Laugh Factory Express', genre: 'Comedy', lang: 'Telugu', rating: 7.2, dur: '2h 00m', cert: 'U', mood: ['laugh', 'family'], c1: '#eab308', c2: '#f97316', emo: '😂', desc: "A wedding planner's worst week turns into the funniest road trip of the year." },
+  { id: 6, title: 'Little Stars', genre: 'Family', lang: 'English', rating: 8.3, dur: '1h 40m', cert: 'U', mood: ['family', 'laugh'], c1: '#06b6d4', c2: '#a3e635', emo: '⭐', desc: 'Three kids build a rocket in their backyard and accidentally open a door to the moon.' }
+];
+const TIERS = { A: { name: 'Recliner', price: 400, rows: 'AB' }, B: { name: 'Premium', price: 250, rows: 'CDE' }, C: { name: 'Classic', price: 180, rows: 'FGH' } };
+const THEATRES = ['PVR Forum Mall', 'INOX Central', 'Movie Magic Grand', 'Cinepolis Galleria'];
+const TIMES = ['10:15 AM', '01:45 PM', '05:30 PM', '09:00 PM'];
+const OFFERS = {
+  MAGIC50: { type: 'pct', v: 50, max: 150, label: '50% off up to ₹150' },
+  FIRST100: { type: 'flat', v: 100, label: '₹100 off on first booking' },
+  WEEKEND20: { type: 'pct', v: 20, max: 200, label: '20% weekend offer' }
+};
+const ROWS = 'ABCDEFGH';
+const COLS = 12;
+
+let db = { bookings: [], orders: {}, splits: {} };
+try { db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); } catch (_) {}
+const save = () => fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
+const holds = {};
+
+const rid = (n = 8) => crypto.randomBytes(n).toString('base64url').replace(/[^a-zA-Z0-9]/g, '').slice(0, n);
+const tierOf = row => Object.values(TIERS).find(t => t.rows.includes(row));
+const priceOf = seat => tierOf(seat[0]).price;
+const validSeat = s => typeof s === 'string' && /^[A-H](1[0-2]|[1-9])$/.test(s);
+const allSeats = () => ROWS.split('').flatMap(r => Array.from({ length: COLS }, (_, i) => r + (i + 1)));
+const surge = time => time.startsWith('05') || time.startsWith('09');
+const feeFor = sub => Math.round(sub * 0.02 + 20);
+const encodeShow = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+function parseShow(id) {
+  try {
+    const o = JSON.parse(Buffer.from(id, 'base64url').toString());
+    if (!MOVIES.find(m => m.id === Number(o.movieId)) || !THEATRES.includes(o.theatre) || !TIMES.includes(o.time)) return null;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(o.date)) return null;
+    return o;
+  } catch (_) { return null; }
+}
+function bookedSet(showId) {
+  const s = new Set();
+  db.bookings.filter(b => b.showId === showId).forEach(b => b.seats.forEach(x => s.add(x)));
+  return s;
+}
+function liveHolds(showId) {
+  const h = holds[showId] || (holds[showId] = {});
+  for (const [seat, v] of Object.entries(h)) if (v.exp < Date.now()) delete h[seat];
+  return h;
+}
+function discountFor(code, sub) {
+  if (!code) return 0;
+  const o = OFFERS[code];
+  if (!o) return null;
+  return o.type === 'flat' ? Math.min(o.v, sub) : Math.min(sub * o.v / 100, o.max);
+}
+const ticketSig = id => crypto.createHmac('sha256', TICKET_SECRET).update(id).digest('hex').slice(0, 12);
+
+const app = express();
+app.use(express.json());
+app.use(express.static(path.join(__dirname, 'public')));
+
+app.get('/api/config', (req, res) => res.json({ mock: MOCK, keyId: MOCK ? null : RZP_ID, theatres: THEATRES, times: TIMES, offers: OFFERS }));
+app.get('/api/movies', (req, res) => res.json(MOVIES));
+
+app.get('/api/shows', (req, res) => {
+  const { movieId, date } = req.query;
+  if (!MOVIES.find(m => m.id === Number(movieId))) return res.status(400).json({ error: 'Unknown movie' });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return res.status(400).json({ error: 'Bad date' });
+  res.json(THEATRES.flatMap(theatre => TIMES.map(time => ({
+    id: encodeShow({ movieId: Number(movieId), date, theatre, time }),
+    theatre, time, surge: surge(time)
+  }))));
+});
+
+app.get('/api/shows/:id/seats', (req, res) => {
+  const session = req.get('x-session') || '';
+  const booked = bookedSet(req.params.id);
+  const h = liveHolds(req.params.id);
+  res.json({
+    seats: allSeats().map(s => ({
+      id: s, price: priceOf(s), tier: tierOf(s[0]).name,
+      status: booked.has(s) ? 'booked' : h[s] ? (h[s].session === session ? 'mine' : 'held') : 'free'
+    }))
+  });
+});
+
+app.post('/api/shows/:id/hold', (req, res) => {
+  const session = req.get('x-session');
+  const seats = req.body.seats;
+  if (!session || !Array.isArray(seats) || !seats.length || seats.length > 10 || !seats.every(validSeat) || new Set(seats).size !== seats.length)
+    return res.status(400).json({ error: 'Invalid seats' });
+  if (!parseShow(req.params.id)) return res.status(400).json({ error: 'Invalid show' });
+  const booked = bookedSet(req.params.id);
+  const h = liveHolds(req.params.id);
+  const conflict = seats.filter(s => booked.has(s) || (h[s] && h[s].session !== session));
+  if (conflict.length) return res.status(409).json({ error: 'Seats no longer available', conflict });
+  const exp = Date.now() + HOLD_MS;
+  seats.forEach(s => (h[s] = { session, exp }));
+  res.json({ expires: exp });
+});
+
+app.post('/api/shows/:id/release', (req, res) => {
+  const session = req.get('x-session');
+  const h = liveHolds(req.params.id);
+  (req.body.seats || []).forEach(s => { if (h[s] && h[s].session === session) delete h[s]; });
+  res.json({ ok: true });
+});
+
+app.post('/api/orders', async (req, res) => {
+  try {
+    const session = req.get('x-session');
+    const { showId, seats, offer } = req.body;
+    const show = parseShow(showId);
+    if (!show) return res.status(400).json({ error: 'Invalid show' });
+    if (!Array.isArray(seats) || !seats.length || seats.length > 10 || !seats.every(validSeat)) return res.status(400).json({ error: 'Invalid seats' });
+
+    const booked = bookedSet(showId);
+    const h = liveHolds(showId);
+    const notMine = seats.filter(s => booked.has(s) || !h[s] || h[s].session !== session);
+    if (notMine.length) return res.status(409).json({ error: 'Your hold expired for some seats. Please select again.', conflict: notMine });
+
+    const sub = seats.reduce((a, s) => a + priceOf(s), 0);
+    const disc = discountFor(offer, sub);
+    if (disc === null) return res.status(400).json({ error: 'Invalid offer code' });
+    const amount = Math.round(sub - disc + feeFor(sub));
+
+    let rzpOrder;
+    if (MOCK) {
+      rzpOrder = { id: 'order_mock_' + rid(10) };
+    } else {
+      const r = await fetch('https://api.razorpay.com/v1/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Basic ' + Buffer.from(RZP_ID + ':' + RZP_SECRET).toString('base64') },
+        body: JSON.stringify({ amount: amount * 100, currency: 'INR', receipt: 'rcpt_' + rid(12) })
+      });
+      if (!r.ok) return res.status(502).json({ error: 'Payment provider error' });
+      rzpOrder = await r.json();
+    }
+    db.orders[rzpOrder.id] = { showId, seats, amount, offer: offer || null, session, status: 'created' };
+    save();
+    res.json({ orderId: rzpOrder.id, amount: amount * 100, currency: 'INR', keyId: MOCK ? null : RZP_ID, mock: MOCK });
+  } catch (e) {
+    res.status(500).json({ error: 'Could not create order' });
+  }
+});
+
+app.post('/api/payments/verify', async (req, res) => {
+  try {
+    const { orderId, paymentId, signature } = req.body;
+    const order = db.orders[orderId];
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+    if (order.status === 'paid') return res.json({ booking: order.booking });
+
+    if (MOCK) {
+      if (!String(paymentId).startsWith('pay_mock_')) return res.status(400).json({ error: 'Invalid mock payment' });
+    } else {
+      const expected = crypto.createHmac('sha256', RZP_SECRET).update(orderId + '|' + paymentId).digest('hex');
+      const ok = expected.length === String(signature).length &&
+        crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(String(signature)));
+      if (!ok) return res.status(400).json({ error: 'Payment signature mismatch' });
+    }
+
+    const booked = bookedSet(order.showId);
+    if (order.seats.some(s => booked.has(s))) {
+      return res.status(409).json({ error: 'Seats were sold while paying. Your payment will be refunded.' });
+    }
+
+    const show = parseShow(order.showId);
+    const id = 'MM' + rid(6).toUpperCase();
+    const sig = ticketSig(id);
+    const qr = await QRCode.toDataURL(`${id}|${sig}`, { margin: 1, width: 220 });
+    const booking = {
+      id, sig, qr, showId: order.showId,
+      movie: MOVIES.find(m => m.id === Number(show.movieId)).title,
+      theatre: show.theatre, date: show.date, time: show.time,
+      seats: [...order.seats].sort(), amount: order.amount,
+      paymentId: paymentId, scanned: false, createdAt: new Date().toISOString()
+    };
+    db.bookings.push(booking);
+    order.status = 'paid';
+    order.booking = booking;
+    const h = liveHolds(order.showId);
+    order.seats.forEach(s => delete h[s]);
+    save();
+    res.json({ booking });
+  } catch (e) {
+    res.status(500).json({ error: 'Verification failed' });
+  }
+});
+
+app.get('/api/bookings/:id', (req, res) => {
+  const b = db.bookings.find(x => x.id === req.params.id);
+  b ? res.json(b) : res.status(404).json({ error: 'Not found' });
+});
+
+app.post('/api/gate/check', (req, res) => {
+  const [id, sig] = String(req.body.code || '').split('|');
+  const b = db.bookings.find(x => x.id === id);
+  if (!b || b.sig !== sig) return res.json({ valid: false, reason: 'Invalid ticket' });
+  if (b.scanned) return res.json({ valid: false, reason: 'Already scanned at entry', booking: b });
+  b.scanned = true;
+  save();
+  res.json({ valid: true, booking: b });
+});
+
+app.post('/api/splits', (req, res) => {
+  const { amount, people } = req.body;
+  if (!(amount > 0) || !(people >= 2 && people <= 10)) return res.status(400).json({ error: 'Invalid split' });
+  const code = rid(6).toUpperCase();
+  db.splits[code] = { code, amount, people, paid: 0, share: Math.ceil(amount / people) };
+  save();
+  res.json(db.splits[code]);
+});
+app.post('/api/splits/:code/pay', (req, res) => {
+  const s = db.splits[req.params.code];
+  if (!s) return res.status(404).json({ error: 'Split not found' });
+  if (s.paid < s.people) s.paid++;
+  save();
+  res.json(s);
+});
+
+app.get('/api/admin/stats', (req, res) => {
+  if (req.get('x-admin-key') !== ADMIN_KEY) return res.status(401).json({ error: 'Unauthorized' });
+  const b = db.bookings;
+  const revenue = b.reduce((a, x) => a + x.amount, 0);
+  const sold = b.reduce((a, x) => a + x.seats.length, 0);
+  const byMovie = {};
+  b.forEach(x => (byMovie[x.movie] = (byMovie[x.movie] || 0) + x.amount));
+  const shows = new Set(b.map(x => x.showId)).size || 1;
+  const occupancy = Math.round((sold / (allSeats().length * shows)) * 100);
+  const avg = b.length ? revenue / b.length : 0;
+  res.json({
+    revenue, sold, bookings: b.length, occupancy,
+    forecast7d: Math.round(avg * b.length * 1.15 + avg * 20),
+    byMovie,
+    recent: b.slice(-20).reverse().map(({ qr, ...rest }) => rest)
+  });
+});
+
+app.listen(PORT, () => {
+  console.log(`Movie Magic running at http://localhost:${PORT}`);
+  console.log(MOCK ? 'Payments: MOCK mode (no Razorpay keys set)' : 'Payments: Razorpay LIVE/TEST mode');
+});
